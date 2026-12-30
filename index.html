@@ -1,0 +1,93 @@
+<!doctype html><html lang="ru"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Моя музыка">
+<title>Моя музыка</title>
+<style>
+:root{--bg:#101014;--row:#1c1c23;--text:#f4f4f6;--dim:#9a9aa6;--a:#35d07f}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:16px -apple-system,sans-serif;padding:calc(env(safe-area-inset-top) + 16px) 16px 210px}
+h1{font-size:30px;margin:0 0 12px}
+button,input,.add{font:inherit;color:var(--text);background:var(--row);border:0;border-radius:10px;padding:10px 14px}
+.add{display:inline-block;background:var(--a);color:#06210f;font-weight:600}
+#q{width:100%;margin:12px 0}
+.on{background:var(--a);color:#06210f}
+h2{font-size:18px;margin:20px 0 4px}
+.t{display:flex;gap:8px;align-items:center;padding:6px 0}
+.t span{flex:1;min-width:0;overflow-wrap:anywhere;padding:8px 0}
+.t.cur span{color:var(--a)}
+.t button{background:none;padding:8px}
+footer{position:fixed;left:0;right:0;bottom:0;background:var(--row);padding:12px 16px calc(env(safe-area-inset-bottom) + 12px);text-align:center}
+#now{color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#seek{width:100%;accent-color:var(--a)}
+footer button{min-width:56px}
+</style></head><body>
+<h1>Моя музыка</h1>
+<label class="add">Добавить песни<input id="file" type="file" accept="audio/*,.mp3,.m4a,.flac,.wav" multiple hidden></label>
+<input id="q" placeholder="Поиск песни или альбома">
+<button id="all" class="on">Все</button> <button id="fav">Избранное</button>
+<main id="list"></main>
+<footer><div id="now">Ничего не играет</div><input id="seek" type="range" value="0" max="100">
+<button id="shuf" aria-label="Перемешать">🔀</button> <button id="prev" aria-label="Назад">⏮</button> <button id="play" aria-label="Играть или пауза">▶️</button> <button id="next" aria-label="Дальше">⏭</button> <button id="rep" aria-label="Повтор песни">🔂</button></footer>
+<audio id="au"></audio>
+<script>
+const $=id=>document.getElementById(id), au=$('au');
+let db,tracks=[],queue=[],cur=null,onlyFav=false,shuffle=false,url;
+const open=indexedDB.open('music',1);
+open.onupgradeneeded=()=>open.result.createObjectStore('t',{keyPath:'id',autoIncrement:true});
+open.onsuccess=()=>{db=open.result;load()};
+open.onerror=()=>$('list').textContent='Не удалось открыть хранилище. Открой не в приватном режиме.';
+function tx(fn){return new Promise((ok,no)=>{const x=db.transaction('t','readwrite'),r=fn(x.objectStore('t'));x.oncomplete=()=>ok(r.result);x.onabort=x.onerror=()=>no(x.error)})}
+async function load(){tracks=await tx(s=>s.getAll());render()}
+$('file').onchange=async e=>{
+  const files=[...e.target.files];if(!files.length)return;
+  const album=(prompt('Название альбома или плейлиста',' ')||'').trim()||'Без альбома';
+  try{for(const f of files)await tx(s=>s.add({title:f.name.replace(/\.[^.]+$/,''),album,blob:f,fav:false}))}
+  catch(err){alert('Не все песни сохранились. Возможно, мало места.')}
+  e.target.value='';navigator.storage?.persist?.();load();
+};
+function btn(text,label,fn){const b=document.createElement('button');b.textContent=text;b.ariaLabel=label;b.onclick=fn;return b}
+function render(){
+  const q=$('q').value.toLowerCase(),list=$('list');list.textContent='';
+  queue=tracks.filter(t=>(!onlyFav||t.fav)&&(t.title+' '+t.album).toLowerCase().includes(q))
+    .sort((a,b)=>a.album.localeCompare(b.album)||a.id-b.id);
+  if(!queue.length){list.innerHTML='<p>Здесь пусто. Добавь песни из «Файлов» или измени поиск.</p>';return}
+  let album;
+  for(const t of queue){
+    if(t.album!==album){album=t.album;const h=document.createElement('h2');h.textContent=album;list.append(h)}
+    const row=document.createElement('div');row.className='t'+(t.id===cur?.id?' cur':'');
+    const name=document.createElement('span');name.textContent=t.title;name.onclick=()=>start(t);
+    row.append(name,
+      btn(t.fav?'★':'☆','Избранное',async()=>{t.fav=!t.fav;await tx(s=>s.put(t));render()}),
+      btn('✎','Изменить',async()=>{const n=prompt('Название',t.title);if(n===null)return;const a=prompt('Альбом',t.album);t.title=n.trim()||t.title;t.album=(a||'').trim()||t.album;await tx(s=>s.put(t));render()}),
+      btn('✕','Удалить',async()=>{if(confirm('Удалить «'+t.title+'»?')){await tx(s=>s.delete(t.id));load()}}));
+    list.append(row);
+  }
+}
+function start(t){
+  cur=t;URL.revokeObjectURL(url);url=URL.createObjectURL(t.blob);au.src=url;au.play();
+  $('now').textContent=t.title;
+  if('mediaSession' in navigator)navigator.mediaSession.metadata=new MediaMetadata({title:t.title,album:t.album});
+  render();
+}
+function step(d){
+  if(!queue.length)return;
+  let i=queue.findIndex(t=>t.id===cur?.id);
+  if(shuffle&&queue.length>1){let j;do j=Math.floor(Math.random()*queue.length);while(j===i);i=j}
+  else i=i<0?0:(i+d+queue.length)%queue.length;
+  start(queue[i]);
+}
+$('play').onclick=()=>!cur?step(1):au.paused?au.play():au.pause();
+$('next').onclick=()=>step(1);$('prev').onclick=()=>step(-1);
+au.onended=()=>step(1);
+au.onplay=()=>$('play').textContent='⏸';au.onpause=()=>$('play').textContent='▶️';
+au.ontimeupdate=()=>$('seek').value=au.currentTime/au.duration*100||0;
+$('seek').oninput=e=>{if(au.duration)au.currentTime=e.target.value/100*au.duration};
+$('shuf').onclick=e=>{shuffle=!shuffle;e.target.classList.toggle('on',shuffle)};
+$('rep').onclick=e=>{au.loop=!au.loop;e.target.classList.toggle('on',au.loop)};
+$('q').oninput=render;
+for(const id of ['all','fav'])$(id).onclick=()=>{onlyFav=id==='fav';$('all').classList.toggle('on',!onlyFav);$('fav').classList.toggle('on',onlyFav);render()};
+if('mediaSession' in navigator){navigator.mediaSession.setActionHandler('nexttrack',()=>step(1));navigator.mediaSession.setActionHandler('previoustrack',()=>step(-1))}
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
+</script></body></html>
