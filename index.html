@@ -5,35 +5,47 @@
 <meta name="apple-mobile-web-app-title" content="Моя музыка">
 <title>Моя музыка</title>
 <style>
-:root{--bg:#101014;--row:#1c1c23;--text:#f4f4f6;--dim:#9a9aa6;--a:#35d07f}
+:root{--bg:#121212;--row:#242424;--text:#fff;--dim:#a7a7a7;--a:#1ed760}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--text);font:16px -apple-system,sans-serif;padding:calc(env(safe-area-inset-top) + 16px) 16px 210px}
-h1{font-size:30px;margin:0 0 12px}
-button,input,.add{font:inherit;color:var(--text);background:var(--row);border:0;border-radius:10px;padding:10px 14px}
-.add{display:inline-block;background:var(--a);color:#06210f;font-weight:600}
-#q{width:100%;margin:12px 0}
-.on{background:var(--a);color:#06210f}
-h2{font-size:18px;margin:20px 0 4px}
-.t{display:flex;gap:8px;align-items:center;padding:6px 0}
+body{margin:0;background:var(--bg);color:var(--text);font:16px -apple-system,sans-serif;padding:calc(env(safe-area-inset-top) + 16px) 16px calc(env(safe-area-inset-bottom) + 160px)}
+h1{font-size:26px;margin:0 0 16px}
+button,input{font:inherit;color:var(--text);background:none;border:0;padding:8px}
+.add{float:right;background:var(--a);color:#000;font-weight:700;border-radius:30px;padding:8px 14px;font-size:14px}
+#q{display:none;width:100%;background:var(--row);border-radius:8px;padding:12px;margin-bottom:12px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.card{background:#1b1b1b;border-radius:8px;padding:10px;text-align:left;overflow-wrap:anywhere;min-width:0}
+.cov{aspect-ratio:1;border-radius:6px;display:grid;place-items:center;font-size:48px;margin-bottom:8px}
+.t{display:flex;align-items:center;gap:2px;padding:4px 0}
 .t span{flex:1;min-width:0;overflow-wrap:anywhere;padding:8px 0}
+.t small{display:block;color:var(--dim)}
 .t.cur span{color:var(--a)}
-.t button{background:none;padding:8px}
-footer{position:fixed;left:0;right:0;bottom:0;background:var(--row);padding:12px 16px calc(env(safe-area-inset-bottom) + 12px);text-align:center}
-#now{color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#seek{width:100%;accent-color:var(--a)}
-footer button{min-width:56px}
+footer{position:fixed;left:8px;right:8px;bottom:calc(env(safe-area-inset-bottom) + 60px);background:#2a2a2a;border-radius:10px;padding:8px 12px;display:flex;align-items:center}
+#now{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#big,#seek,#close,footer .x{display:none}
+footer button{font-size:24px}
+footer.full{inset:0;border-radius:0;z-index:2;flex-wrap:wrap;align-content:center;justify-content:center;gap:12px;padding:24px}
+.full #big{display:grid;width:min(100%,40vh);font-size:100px}
+.full #now{flex-basis:100%;text-align:center;font-size:22px;font-weight:700;white-space:normal}
+.full #seek{display:block;width:100%;accent-color:#fff}
+.full .x{display:block}
+.full #close{display:block;position:absolute;top:calc(env(safe-area-inset-top) + 12px);left:16px}
+.full #play{background:#fff;color:#000;border-radius:50%;width:64px;height:64px}
+nav{position:fixed;left:0;right:0;bottom:0;display:flex;background:#000;padding-bottom:env(safe-area-inset-bottom)}
+nav button{flex:1;color:var(--dim);padding:16px 4px}
+nav button.on{color:#fff;font-weight:700}
+footer button.on{color:var(--a)}
 </style></head><body>
-<h1>Моя музыка</h1>
-<label class="add">Добавить песни<input id="file" type="file" accept="audio/*,.mp3,.m4a,.flac,.wav" multiple hidden></label>
-<input id="q" placeholder="Поиск песни или альбома">
-<button id="all" class="on">Все</button> <button id="fav">Избранное</button>
+<label class="add">+ Добавить<input id="file" type="file" accept="audio/*,.mp3,.m4a,.flac,.wav" multiple hidden></label>
+<h1 id="head">Главная</h1>
+<input id="q" placeholder="Что хочешь послушать?">
 <main id="list"></main>
-<footer><div id="now">Ничего не играет</div><input id="seek" type="range" value="0" max="100">
-<button id="shuf" aria-label="Перемешать">🔀</button> <button id="prev" aria-label="Назад">⏮</button> <button id="play" aria-label="Играть или пауза">▶️</button> <button id="next" aria-label="Дальше">⏭</button> <button id="rep" aria-label="Повтор песни">🔂</button></footer>
+<footer><button id="close" aria-label="Свернуть">⌄</button><div id="big" class="cov">♪</div><div id="now">Ничего не играет</div><input id="seek" type="range" value="0" max="100">
+<button class="x" id="shuf" aria-label="Перемешать">⇄</button><button class="x" id="prev" aria-label="Назад">⏮︎</button><button id="play" aria-label="Играть или пауза">▶︎</button><button id="next" aria-label="Дальше">⏭︎</button><button class="x" id="rep" aria-label="Повтор песни">↻</button></footer>
+<nav><button id="home" class="on">Главная</button><button id="search">Поиск</button><button id="fav">Избранное</button></nav>
 <audio id="au"></audio>
 <script>
 const $=id=>document.getElementById(id), au=$('au');
-let db,tracks=[],queue=[],cur=null,onlyFav=false,shuffle=false,url;
+let db,tracks=[],queue=[],cur=null,tab='home',opened=null,shuffle=false,url;
 const open=indexedDB.open('music',1);
 open.onupgradeneeded=()=>open.result.createObjectStore('t',{keyPath:'id',autoIncrement:true});
 open.onsuccess=()=>{db=open.result;load()};
@@ -48,30 +60,43 @@ $('file').onchange=async e=>{
   e.target.value='';navigator.storage?.persist?.();load();
 };
 function btn(text,label,fn){const b=document.createElement('button');b.textContent=text;b.ariaLabel=label;b.onclick=fn;return b}
+const color=a=>'linear-gradient(135deg,hsl('+[...a].reduce((n,c)=>n+c.charCodeAt(0)*7,0)%360+',60%,45%),#181818)';
+function el(tag,cls,text){const e=document.createElement(tag);e.className=cls;e.textContent=text;return e}
 function render(){
   const q=$('q').value.toLowerCase(),list=$('list');list.textContent='';
-  queue=tracks.filter(t=>(!onlyFav||t.fav)&&(t.title+' '+t.album).toLowerCase().includes(q))
-    .sort((a,b)=>a.album.localeCompare(b.album)||a.id-b.id);
-  if(!queue.length){list.innerHTML='<p>Здесь пусто. Добавь песни из «Файлов» или измени поиск.</p>';return}
-  let album;
-  for(const t of queue){
-    if(t.album!==album){album=t.album;const h=document.createElement('h2');h.textContent=album;list.append(h)}
-    const row=document.createElement('div');row.className='t'+(t.id===cur?.id?' cur':'');
-    const name=document.createElement('span');name.textContent=t.title;name.onclick=()=>start(t);
+  $('head').textContent=tab==='search'?'Поиск':tab==='fav'?'Избранное':opened||'Главная';
+  $('q').style.display=tab==='search'?'block':'none';
+  const all=[...tracks].sort((a,b)=>a.album.localeCompare(b.album)||a.id-b.id);
+  if(!all.length){list.append(el('p','','Здесь пусто. Нажми «+ Добавить».'));return}
+  if(tab==='home'&&!opened){
+    const g=el('div','grid','');
+    for(const a of new Set(all.map(t=>t.album))){
+      const c=el('button','card',''),v=el('div','cov','♪');v.style.background=color(a);
+      c.append(v,a);c.onclick=()=>{opened=a;render()};g.append(c);
+    }
+    list.append(g);return;
+  }
+  const shown=all.filter(t=>tab==='fav'?t.fav:tab==='search'?(t.title+' '+t.album).toLowerCase().includes(q):t.album===opened);
+  if(tab==='home')list.append(btn('‹ Назад','Назад',()=>{opened=null;render()}));
+  if(!shown.length)list.append(el('p','','Ничего нет.'));
+  for(const t of shown){
+    const row=el('div','t'+(t.id===cur?.id?' cur':''),''),name=el('span','',t.title);
+    name.append(el('small','',t.album));name.onclick=()=>{queue=shown;start(t)};
     row.append(name,
-      btn(t.fav?'★':'☆','Избранное',async()=>{t.fav=!t.fav;await tx(s=>s.put(t));render()}),
+      btn(t.fav?'♥︎':'♡','Избранное',async()=>{t.fav=!t.fav;await tx(s=>s.put(t));render()}),
       btn('✎','Изменить',async()=>{const n=prompt('Название',t.title);if(n===null)return;const a=prompt('Альбом',t.album);t.title=n.trim()||t.title;t.album=(a||'').trim()||t.album;await tx(s=>s.put(t));render()}),
-      btn('✕','Удалить',async()=>{if(confirm('Удалить «'+t.title+'»?')){await tx(s=>s.delete(t.id));load()}}));
+      btn('✕','Удалить',async()=>{if(confirm('Удалить «'+t.title+'»?')){await tx(s=>s.delete(t.id));queue=queue.filter(x=>x.id!==t.id);load()}}));
     list.append(row);
   }
 }
 function start(t){
   cur=t;URL.revokeObjectURL(url);url=URL.createObjectURL(t.blob);au.src=url;au.play();
-  $('now').textContent=t.title;
+  $('now').textContent=t.title;$('big').style.background=color(t.album);
   if('mediaSession' in navigator)navigator.mediaSession.metadata=new MediaMetadata({title:t.title,album:t.album});
   render();
 }
 function step(d){
+  if(!queue.length)queue=tracks;
   if(!queue.length)return;
   let i=queue.findIndex(t=>t.id===cur?.id);
   if(shuffle&&queue.length>1){let j;do j=Math.floor(Math.random()*queue.length);while(j===i);i=j}
@@ -81,13 +106,15 @@ function step(d){
 $('play').onclick=()=>!cur?step(1):au.paused?au.play():au.pause();
 $('next').onclick=()=>step(1);$('prev').onclick=()=>step(-1);
 au.onended=()=>step(1);
-au.onplay=()=>$('play').textContent='⏸';au.onpause=()=>$('play').textContent='▶️';
+au.onplay=()=>$('play').textContent='⏸︎';au.onpause=()=>$('play').textContent='▶︎';
 au.ontimeupdate=()=>$('seek').value=au.currentTime/au.duration*100||0;
 $('seek').oninput=e=>{if(au.duration)au.currentTime=e.target.value/100*au.duration};
 $('shuf').onclick=e=>{shuffle=!shuffle;e.target.classList.toggle('on',shuffle)};
 $('rep').onclick=e=>{au.loop=!au.loop;e.target.classList.toggle('on',au.loop)};
 $('q').oninput=render;
-for(const id of ['all','fav'])$(id).onclick=()=>{onlyFav=id==='fav';$('all').classList.toggle('on',!onlyFav);$('fav').classList.toggle('on',onlyFav);render()};
+for(const id of ['home','search','fav'])$(id).onclick=()=>{tab=id;opened=null;for(const x of ['home','search','fav'])$(x).classList.toggle('on',x===id);render()};
+$('now').onclick=()=>document.querySelector('footer').classList.add('full');
+$('close').onclick=()=>document.querySelector('footer').classList.remove('full');
 if('mediaSession' in navigator){navigator.mediaSession.setActionHandler('nexttrack',()=>step(1));navigator.mediaSession.setActionHandler('previoustrack',()=>step(-1))}
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
 </script></body></html>
