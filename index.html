@@ -54,7 +54,7 @@ body{padding-bottom:calc(env(safe-area-inset-bottom) + 110px)}
 .full #mini{display:none}
 </style></head><body>
 <label class="add">+ Добавить<input id="file" type="file" accept="audio/*,.mp3,.m4a,.flac,.wav" multiple hidden></label>
-<h1 id="head">Главная</h1>
+<button id="sync" style="float:right;font-size:14px;margin-right:6px">⟳ Синхр.</button><h1 id="head">Главная</h1>
 <nav><button id="home" class="on">Обзор</button><button id="likes">Лайки</button><button id="lists">Плейлисты</button><button id="albums">Альбомы</button><button id="histab">История</button></nav>
 <button id="mode" aria-label="Плитка или список">☰</button><input id="q" placeholder="Фильтр">
 <main id="list"></main>
@@ -108,7 +108,7 @@ function rows(items){
     if(view?.type==='pl')row.append(btn('−','Убрать из плейлиста',async()=>{t.lists=t.lists.filter(n=>n!==view.name);await put(t);render()}));
     row.append(
       btn('✎','Изменить',async()=>{const n=prompt('Название',t.title);if(n===null)return;const a=prompt('Альбом',t.album);t.title=n.trim()||t.title;t.album=(a||'').trim()||t.album;await put(t);render()}),
-      btn('✕','Удалить',async()=>{if(!confirm('Удалить «'+t.title+'»?'))return;await tx(s=>s.delete(t.id));queue=queue.filter(x=>x.id!==t.id);load()}));
+      btn('✕','Удалить',async()=>{if(!confirm('Удалить «'+t.title+'»?'))return;await tx(s=>s.delete(t.id));if(t.sid)localStorage.gone=JSON.stringify([...get('gone',[]),t.sid]);queue=queue.filter(x=>x.id!==t.id);load()}));
     $('list').append(row);
   }
 }
@@ -211,5 +211,60 @@ $('now').onclick=()=>document.querySelector('footer').classList.add('full');
 $('close').onclick=()=>document.querySelector('footer').classList.remove('full');
 if('mediaSession' in navigator){navigator.mediaSession.setActionHandler('nexttrack',()=>step(1));navigator.mediaSession.setActionHandler('previoustrack',()=>step(-1))}
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
+// ---------- синхронизация с Supabase ----------
+const SB='https://zztfrotkqcxnbuwfqsxh.supabase.co',KEY='sb_publishable_CzTLgJMoMBL1IV0ZgeDRgg_fe8C-Pl9';
+let busy=false;
+async function signIn(){
+  const rt=localStorage.rt;
+  const auth=(type,body)=>fetch(SB+'/auth/v1/token?grant_type='+type,{method:'POST',headers:{apikey:KEY,'Content-Type':'application/json'},body:JSON.stringify(body)});
+  if(rt){
+    const r=await auth('refresh_token',{refresh_token:rt});
+    if(r.ok){const j=await r.json();localStorage.rt=j.refresh_token;return j}
+    if(r.status>=500)throw Error('сервер недоступен, попробуй позже');
+    delete localStorage.rt;
+  }
+  const email=prompt('Почта (из Supabase)');if(!email)return;
+  const password=prompt('Пароль пользователя');if(!password)return;
+  const r=await auth('password',{email:email.trim(),password});
+  if(!r.ok)throw Error('не удалось войти, проверь почту и пароль');
+  const j=await r.json();localStorage.rt=j.refresh_token;return j;
+}
+async function sync(){
+  if(busy)return;busy=true;const b=$('sync');
+  try{
+    const s=await signIn();if(!s)return;
+    const h={apikey:KEY,Authorization:'Bearer '+s.access_token},base=SB+'/storage/v1/object/',dir='music/'+s.user.id+'/';
+    const down=p=>fetch(base+'authenticated/'+dir+p+'?v='+Date.now(),{headers:h,cache:'no-store'});
+    const up=async(p,body,type)=>{const r=await fetch(base+dir+p,{method:'POST',headers:{...h,'Content-Type':type,'x-upsert':'true'},body});if(!r.ok)throw Error('загрузка: '+(await r.text()).slice(0,150))};
+    let man={};const r=await down('index.json');
+    if(r.ok)man=await r.json();
+    else{const msg=await r.text();if(!/not.?found/i.test(msg))throw Error(msg.slice(0,150))}
+    const gone=get('gone',[]);let sent=0,got=0;
+    for(const t of tracks){
+      if(t.sid&&man[t.sid])continue;
+      const have=new Set(tracks.map(x=>x.sid));
+      const same=Object.keys(man).find(id=>!have.has(id)&&man[id].size===t.blob.size&&man[id].title===t.title);
+      if(same){t.sid=same;await put(t);continue}
+      b.textContent='↑ '+(++sent);
+      t.sid=t.sid||crypto.randomUUID();
+      const type=t.blob.type||'audio/mpeg';
+      await up(t.sid,t.blob,type);
+      man[t.sid]={title:t.title,album:t.album,size:t.blob.size,type};
+      await up('index.json',JSON.stringify(man),'application/json');
+      await put(t);
+    }
+    const have=new Set(tracks.map(x=>x.sid));
+    for(const [sid,m] of Object.entries(man)){
+      if(have.has(sid)||gone.includes(sid))continue;
+      b.textContent='↓ '+(++got);
+      const res=await down(sid);if(!res.ok)throw Error('не скачалась песня '+m.title);
+      const blob=new Blob([await res.arrayBuffer()],{type:m.type});
+      await tx(st=>st.add({sid,title:m.title,album:m.album,blob,fav:false}));
+    }
+    alert('Готово. Отправлено: '+sent+', скачано: '+got);
+  }catch(e){alert('Ошибка синхронизации: '+e.message)}
+  finally{busy=false;b.textContent='⟳ Синхр.';load()}
+}
+$('sync').onclick=sync;
 </script>
 </body></html>
